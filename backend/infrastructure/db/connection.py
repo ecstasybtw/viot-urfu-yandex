@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import httpx
 import ydb
 import fastapi
 from sqlalchemy import text
@@ -31,6 +32,8 @@ async def lifespan(app: fastapi.FastAPI):
             await connection.execute(text('SELECT 1 AS value;'))
 
         app.state.db_session_factory = async_sessionmaker(engine, expire_on_commit=False)
-        yield
+        async with httpx.AsyncClient(timeout=30) as http_client:
+            app.state.http_client = http_client
+            yield
     finally:
         await engine.dispose()

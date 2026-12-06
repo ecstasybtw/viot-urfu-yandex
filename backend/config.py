@@ -1,6 +1,7 @@
 from pathlib import Path
 from urllib.parse import urlsplit
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, SecretStr
 from sqlalchemy import URL
 
 
@@ -11,6 +12,13 @@ class Settings(BaseSettings):
     ydb_endpoint: str
     ydb_database: str
     ydb_anonymous_credentials: bool
+    github_client_id: str = Field(min_length=1)
+    github_client_secret: SecretStr = Field(min_length=1)
+    github_callback_uri: str = Field(min_length=1)
+    github_token_url: str = Field(min_length=1)
+    github_user_url: str = Field(min_length=1)
+    github_api_version: str = Field(min_length=1)
+    github_http_timeout: float = Field(gt=0)
 
     @property
     def ydb_sqlalchemy_url(self) -> URL:
