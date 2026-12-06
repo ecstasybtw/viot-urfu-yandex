@@ -4,10 +4,11 @@ import fastapi
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import AsyncAdaptedQueuePool
+from ydb_sqlalchemy import IsolationLevel
 from config import settings
 
 
-def create_db_engine() -> AsyncEngine:
+def create_db_engine(*, isolation_level: IsolationLevel = IsolationLevel.SERIALIZABLE) -> AsyncEngine:
     if settings.ydb_anonymous_credentials:
         credentials = ydb.AnonymousCredentials()
     else:
@@ -16,6 +17,7 @@ def create_db_engine() -> AsyncEngine:
     return create_async_engine(
         settings.ydb_sqlalchemy_url,
         connect_args={'credentials': credentials},
+        isolation_level=isolation_level,
         # The YDB dialect defaults to a synchronous QueuePool.
         poolclass=AsyncAdaptedQueuePool,
     )

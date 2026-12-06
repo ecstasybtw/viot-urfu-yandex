@@ -3,6 +3,7 @@ from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy.engine import Connection
+from ydb_sqlalchemy import IsolationLevel
 from ydb_sqlalchemy.alembic import YDBImpl  # noqa: F401
 
 from config import settings
@@ -48,7 +49,7 @@ def do_run_migrations(connection: Connection) -> None:
 
 
 async def run_migrations_online() -> None:
-    engine = create_db_engine()
+    engine = create_db_engine(isolation_level=IsolationLevel.AUTOCOMMIT)
     try:
         async with engine.connect() as connection:
             await connection.run_sync(do_run_migrations)
