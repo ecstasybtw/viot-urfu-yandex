@@ -1,34 +1,17 @@
-import ydb
-from ydb.aio.driver import Driver
-from ydb.aio.query import QuerySessionPool
 import asyncio
-from config import settings
+from sqlalchemy import text
+from infrastructure.db.connection import create_db_engine
 
 
 async def main() -> None:
 
-    if settings.ydb_anonymous_credentials:
-        credentials = ydb.AnonymousCredentials()
-    else:
-        credentials = ydb.credentials_from_env_variables()
-
-    config = ydb.DriverConfig(
-        endpoint=settings.ydb_endpoint,
-        database=settings.ydb_database,
-        credentials=credentials,
-    )
-
-    driver = Driver(config)
-
-    async with driver:
-        await driver.wait(timeout=10)
-
-        async with QuerySessionPool(driver=driver) as pool:
-            result = await pool.execute_with_retries(
-                "SELECT 1 AS value"
-            )
-
-            print(result)
+    engine = create_db_engine()
+    try:
+        async with engine.connect() as connection:
+            result = await connection.execute(text('SELECT 1 AS value;'))
+            print(result.scalar_one())
+    finally:
+        await engine.dispose()
 
 if __name__ == '__main__':
     asyncio.run(main())

@@ -1,31 +1,34 @@
 from contextlib import asynccontextmanager
 import ydb
 import fastapi
-from ydb.aio.driver import Driver
-from ydb.aio.query import QuerySessionPool
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import AsyncAdaptedQueuePool
 from config import settings
 
 
-@asynccontextmanager
-async def lifespan(app: fastapi.FastAPI):
-
+def create_db_engine() -> AsyncEngine:
     if settings.ydb_anonymous_credentials:
         credentials = ydb.AnonymousCredentials()
     else:
         credentials = ydb.credentials_from_env_variables()
 
-    config = ydb.DriverConfig(
-        endpoint=settings.ydb_endpoint,
-        database=settings.ydb_database,
-        credentials=credentials,
+    return create_async_engine(
+        settings.ydb_sqlalchemy_url,
+        connect_args={'credentials': credentials},
+        # The YDB dialect defaults to a synchronous QueuePool.
+        poolclass=AsyncAdaptedQueuePool,
     )
 
-    driver = Driver(config)
 
-    async with driver:
-        await driver.wait(timeout=10)
+@asynccontextmanager
+async def lifespan(app: fastapi.FastAPI):
+    engine = create_db_engine()
+    try:
+        async with engine.connect() as connection:
+            await connection.execute(text('SELECT 1 AS value;'))
 
-        async with QuerySessionPool(driver) as pool:
-            app.state.ydb_pool = pool
-
-            yield
+        app.state.db_session_factory = async_sessionmaker(engine, expire_on_commit=False)
+        yield
+    finally:
+        await engine.dispose()

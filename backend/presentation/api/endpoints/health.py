@@ -1,6 +1,7 @@
-from ydb.aio.query import QuerySessionPool
 from fastapi import APIRouter, Depends
-from presentation.api.dependencies.db_dependencies import get_ydb_pool
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+from presentation.api.dependencies.db_dependencies import get_db_session
 
 
 router = APIRouter(
@@ -10,12 +11,10 @@ router = APIRouter(
 
 @router.get('/health/db')
 async def check_db_health(
-    pool: QuerySessionPool = Depends(get_ydb_pool)
+    session: AsyncSession = Depends(get_db_session)
 ) -> dict:
 
-    await pool.execute_with_retries(
-        "SELECT 1 AS value;"
-    )
+    await session.execute(text('SELECT 1 AS value;'))
 
     return {
         'status': 'OK',

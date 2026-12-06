@@ -1,6 +1,9 @@
+from collections.abc import AsyncIterator
 from fastapi import Request
-from ydb.aio.query import QuerySessionPool
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 
-def get_ydb_pool(request: Request) -> QuerySessionPool:
-    return request.app.state.ydb_pool
+async def get_db_session(request: Request) -> AsyncIterator[AsyncSession]:
+    session_factory: async_sessionmaker[AsyncSession] = request.app.state.db_session_factory
+    async with session_factory() as session:
+        yield session
