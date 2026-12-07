@@ -1,4 +1,5 @@
 from json import JSONDecodeError
+from urllib.parse import urlencode
 
 import httpx
 from pydantic import BaseModel, Field, SecretStr, ValidationError
@@ -21,6 +22,16 @@ class _OAuthErrorResponse(BaseModel):
 class GitHubClient:
     def __init__(self, httpx_client: httpx.AsyncClient) -> None:
         self.httpx_client = httpx_client
+
+    @staticmethod
+    def build_authorization_url(state: str) -> str:
+        params = {
+            'client_id': settings.github_client_id,
+            'redirect_uri': settings.github_callback_uri,
+            'state': state,
+            'scope': '',
+        }
+        return f'{settings.github_authorize_url}?{urlencode(params)}'
 
     @staticmethod
     def _build_headers(access_token: SecretStr | None = None) -> dict[str, str]:

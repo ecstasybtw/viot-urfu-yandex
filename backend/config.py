@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     github_client_id: str = Field(min_length=1)
     github_client_secret: SecretStr = Field(min_length=1)
     github_callback_uri: str = Field(min_length=1)
+    github_authorize_url: str = Field(min_length=1)
     github_token_url: str = Field(min_length=1)
     github_user_url: str = Field(min_length=1)
     github_api_version: str = Field(min_length=1)

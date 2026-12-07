@@ -1,11 +1,13 @@
 from types import TracebackType
 from typing import Protocol, Self
 
+from application.interfaces.repositories.oauth_attempt_repository_protocol import OAuthAttemptRepositoryProtocol
 from application.interfaces.repositories.user_repository_protocol import UserRepositoryProtocol
 
 
 class UnitOfWorkProtocol(Protocol):
     user_repository: UserRepositoryProtocol
+    oauth_attempt_repository: OAuthAttemptRepositoryProtocol
 
     async def __aenter__(self) -> Self:
         ...
