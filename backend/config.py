@@ -1,7 +1,8 @@
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from sqlalchemy import URL
 
 
@@ -20,6 +21,16 @@ class Settings(BaseSettings):
     github_user_url: str = Field(min_length=1)
     github_api_version: str = Field(min_length=1)
     github_http_timeout: float = Field(gt=0)
+    jwt_private_key_path: Path
+    jwt_public_key_path: Path
+    jwt_algorithm: Literal['RS256']
+    jwt_access_token_expire_minutes: int = Field(gt=0)
+    jwt_refresh_token_expire_days: int = Field(gt=0)
+
+    @field_validator('jwt_private_key_path', 'jwt_public_key_path')
+    @classmethod
+    def resolve_key_path(cls, value: Path) -> Path:
+        return value if value.is_absolute() else ENV_FILE.parent / value
 
     @property
     def ydb_sqlalchemy_url(self) -> URL:
