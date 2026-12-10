@@ -21,3 +21,7 @@ class TokenClaims(BaseModel):
     iat: int
     exp: int
     jti: str = Field(min_length=1)
+
+class AccessTokenResponse(BaseModel):
+    access_token: str = Field(min_length=1, repr=False)
+    token_type: Literal['Bearer'] = 'Bearer'
