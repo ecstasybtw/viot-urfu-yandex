@@ -76,6 +76,14 @@ class RepositoryTrackingService:
                 raise RepositoryNotFoundError('Tracked repository does not exist')
             return self._to_response(repository, tracking)
 
+    async def delete_tracking(self, user_id: int, repository_id: int) -> None:
+        async with self.uow as uow:
+            tracking = await uow.repository_tracking_repository.get(user_id, repository_id)
+            if tracking is None:
+                raise RepositoryTrackingNotFoundError('Repository tracking does not exist')
+            await uow.repository_tracking_repository.delete(tracking)
+            await uow.commit()
+
     @staticmethod
     def _to_response(repository: Repository, tracking: RepositoryTracking) -> RepositoryTrackingResponse:
         return RepositoryTrackingResponse(

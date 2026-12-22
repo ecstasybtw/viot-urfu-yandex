@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Path
+from fastapi import APIRouter, Depends, HTTPException, Path, Response
 
 from application.exceptions.github import GitHubClientError, GitHubHTTPError, GitHubTimeoutError
 from application.exceptions.github_sync import PrivateRepositoryNotSupportedError, RepositoryNotFoundError
@@ -53,6 +53,29 @@ async def get_repository_tracking(
         raise HTTPException(status_code=404, detail='Repository tracking not found') from None
     except RepositoryNotFoundError:
         raise HTTPException(status_code=500, detail='Tracked repository data is missing') from None
+
+
+@router.delete(
+    '/{repository_id}',
+    status_code=204,
+    response_class=Response,
+    responses={
+        401: {'description': 'Missing, invalid or expired access token'},
+        404: {'description': 'Repository is not tracked by the current user'},
+    },
+)
+async def delete_repository_tracking(
+    repository_id: int = Path(gt=0),
+    current_user: CurrentUser = Depends(get_current_user),
+    service: RepositoryTrackingService = Depends(get_repository_tracking_service),
+) -> Response:
+    try:
+        await service.delete_tracking(
+            user_id=current_user.github_id, repository_id=repository_id,
+        )
+    except RepositoryTrackingNotFoundError:
+        raise HTTPException(status_code=404, detail='Repository tracking not found') from None
+    return Response(status_code=204)
 
 
 @router.post(
