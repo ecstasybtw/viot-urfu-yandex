@@ -1,8 +1,9 @@
 import fastapi
 from infrastructure.db.connection import lifespan
-from presentation.api.endpoints import auth, github_oauth, health
+from presentation.api.endpoints import auth, github_oauth, health, repositories
 
 app = fastapi.FastAPI(lifespan=lifespan)
 app.include_router(health.router)
 app.include_router(github_oauth.router)
 app.include_router(auth.router)
+app.include_router(repositories.router)

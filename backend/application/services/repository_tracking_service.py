@@ -1,0 +1,57 @@
+from application.exceptions.github_sync import PrivateRepositoryNotSupportedError
+from application.exceptions.repository import RepositoryAlreadyTrackedError
+from application.interfaces.integrations.github_client_protocol import GitHubClientProtocol
+from application.interfaces.uow.uow_protocol import UnitOfWorkProtocol
+from application.schemas.repository import RepositoryTrackingCreate, RepositoryTrackingResponse
+from infrastructure.db.models import Repository, RepositoryTracking
+
+
+class RepositoryTrackingService:
+    def __init__(self, client: GitHubClientProtocol, uow: UnitOfWorkProtocol) -> None:
+        self.client = client
+        self.uow = uow
+
+    async def add_tracking(
+        self, user_id: int, data: RepositoryTrackingCreate,
+    ) -> RepositoryTrackingResponse:
+        remote = await self.client.get_repository(data.owner, data.repo)
+        if remote.private:
+            raise PrivateRepositoryNotSupportedError('Only public repositories are supported')
+
+        async with self.uow as uow:
+            tracking = await uow.repository_tracking_repository.get(user_id, remote.id)
+            if tracking is not None:
+                raise RepositoryAlreadyTrackedError('Repository is already tracked by this user')
+
+            repository = await uow.repository_repository.get_by_github_id(remote.id)
+            if repository is None:
+                repository = Repository(
+                    github_id=remote.id,
+                    owner_login=remote.owner.login,
+                    name=remote.name,
+                    full_name=remote.full_name,
+                    description=remote.description,
+                    html_url=remote.html_url,
+                    is_private=remote.private,
+                    is_archived=remote.archived,
+                    default_branch=remote.default_branch,
+                    stars_count=remote.stargazers_count,
+                    forks_count=remote.forks_count,
+                    created_at=remote.created_at,
+                    updated_at=remote.updated_at,
+                    last_synced_at=None,
+                )
+                await uow.repository_repository.add(repository)
+
+            tracking = RepositoryTracking(user_id=user_id, repository_id=repository.github_id)
+            await uow.repository_tracking_repository.add(tracking)
+            result = RepositoryTrackingResponse(
+                repository_id=repository.github_id,
+                owner=repository.owner_login,
+                repo=repository.name,
+                html_url=repository.html_url,
+                created_at=tracking.created_at,
+                last_synced_at=repository.last_synced_at,
+            )
+            await uow.commit()
+            return result

@@ -1,0 +1,54 @@
+from fastapi import APIRouter, Depends, HTTPException
+
+from application.exceptions.github import GitHubClientError, GitHubHTTPError, GitHubTimeoutError
+from application.exceptions.github_sync import PrivateRepositoryNotSupportedError
+from application.exceptions.repository import RepositoryAlreadyTrackedError
+from application.schemas.auth import CurrentUser
+from application.schemas.repository import RepositoryTrackingCreate, RepositoryTrackingResponse
+from application.services.repository_tracking_service import RepositoryTrackingService
+from presentation.api.dependencies.auth_dependencies import get_current_user
+from presentation.api.dependencies.repository_dependencies import get_repository_tracking_service
+
+
+router = APIRouter(prefix='/api/repositories', tags=['Repositories'])
+
+
+@router.post(
+    '',
+    response_model=RepositoryTrackingResponse,
+    status_code=201,
+    responses={
+        400: {'description': 'Private repositories are not supported'},
+        401: {'description': 'Missing, invalid or expired access token'},
+        404: {'description': 'GitHub repository not found or inaccessible'},
+        409: {'description': 'Repository is already tracked'},
+        502: {'description': 'GitHub request failed or returned an invalid response'},
+        503: {'description': 'GitHub request limit or access restriction'},
+        504: {'description': 'GitHub request timed out'},
+    },
+)
+async def add_repository_tracking(
+    data: RepositoryTrackingCreate,
+    current_user: CurrentUser = Depends(get_current_user),
+    service: RepositoryTrackingService = Depends(get_repository_tracking_service),
+) -> RepositoryTrackingResponse:
+    try:
+        return await service.add_tracking(user_id=current_user.github_id, data=data)
+    except RepositoryAlreadyTrackedError:
+        raise HTTPException(status_code=409, detail='Repository is already tracked') from None
+    except PrivateRepositoryNotSupportedError:
+        raise HTTPException(status_code=400, detail='Only public repositories are supported') from None
+    except GitHubTimeoutError:
+        raise HTTPException(status_code=504, detail='GitHub request timed out') from None
+    except GitHubHTTPError as exc:
+        if exc.status_code == 404:
+            raise HTTPException(
+                status_code=404, detail='GitHub repository not found or inaccessible',
+            ) from None
+        if exc.status_code in {403, 429}:
+            raise HTTPException(
+                status_code=503, detail='GitHub request limit or access restriction',
+            ) from None
+        raise HTTPException(status_code=502, detail='GitHub request failed') from None
+    except GitHubClientError:
+        raise HTTPException(status_code=502, detail='Could not retrieve GitHub repository') from None

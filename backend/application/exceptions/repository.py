@@ -1,0 +1,2 @@
+class RepositoryAlreadyTrackedError(Exception):
+    pass
