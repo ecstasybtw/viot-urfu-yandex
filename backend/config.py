@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     github_authorize_url: str = Field(min_length=1)
     github_token_url: str = Field(min_length=1)
     github_user_url: str = Field(min_length=1)
+    github_api_url: str = Field(default='https://api.github.com', min_length=1)
     github_api_version: str = Field(min_length=1)
     github_http_timeout: float = Field(gt=0)
     jwt_private_key_path: Path

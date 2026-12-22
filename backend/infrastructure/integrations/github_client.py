@@ -1,8 +1,8 @@
 from json import JSONDecodeError
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx
-from pydantic import BaseModel, Field, SecretStr, ValidationError
+from pydantic import BaseModel, Field, SecretStr, TypeAdapter, ValidationError
 
 from application.exceptions.github import (
     GitHubConnectionError,
@@ -11,7 +11,14 @@ from application.exceptions.github import (
     GitHubResponseError,
     GitHubTimeoutError,
 )
-from application.schemas.github import GitHubTokenResponse, GitHubUserResponse
+from application.schemas.github import (
+    GitHubIssueResponse,
+    GitHubPullRequestResponse,
+    GitHubRepositoryResponse,
+    GitHubReviewResponse,
+    GitHubTokenResponse,
+    GitHubUserResponse,
+)
 from config import settings
 
 
@@ -34,14 +41,17 @@ class GitHubClient:
         return f'{settings.github_authorize_url}?{urlencode(params)}'
 
     @staticmethod
-    def _build_headers(access_token: SecretStr | None = None) -> dict[str, str]:
+    def _build_headers(
+        access_token: SecretStr | None = None, *, api_request: bool = False,
+    ) -> dict[str, str]:
         headers = {'Accept': 'application/json'}
-        if access_token is not None:
+        if api_request or access_token is not None:
             headers.update({
                 'Accept': 'application/vnd.github+json',
-                'Authorization': f'Bearer {access_token.get_secret_value()}',
                 'X-GitHub-Api-Version': settings.github_api_version,
             })
+        if access_token is not None:
+            headers['Authorization'] = f'Bearer {access_token.get_secret_value()}'
         return headers
 
     async def _request(
@@ -51,10 +61,11 @@ class GitHubClient:
         *,
         headers: dict[str, str],
         data: dict[str, str] | None = None,
+        params: dict[str, str | int] | None = None,
     ) -> httpx.Response:
         try:
             response = await self.httpx_client.request(
-                method, url, headers=headers, data=data,
+                method, url, headers=headers, data=data, params=params,
                 timeout=settings.github_http_timeout, follow_redirects=False,
             )
         except httpx.TimeoutException as exc:
@@ -109,3 +120,71 @@ class GitHubClient:
             return GitHubUserResponse.model_validate_json(response.content)
         except ValidationError:
             raise GitHubResponseError('Invalid GitHub user response') from None
+
+    @staticmethod
+    def _repository_url(owner: str, repo: str) -> str:
+        return (
+            f'{settings.github_api_url.rstrip("/")}/repos/'
+            f'{quote(owner, safe="")}/{quote(repo, safe="")}'
+        )
+
+    async def _get_paginated[T: BaseModel](
+        self, url: str, schema: type[T], *, access_token: SecretStr | None,
+        params: dict[str, str | int] | None = None,
+    ) -> list[T]:
+        adapter: TypeAdapter[list[T]] = TypeAdapter(list[schema])
+        items: list[T] = []
+        query = dict(params or {})
+        query.update({'per_page': 100, 'page': 1})
+        page = 1
+        while True:
+            query['page'] = page
+            response = await self._request(
+                'GET', url, headers=self._build_headers(access_token, api_request=True),
+                params=query,
+            )
+            try:
+                items.extend(adapter.validate_json(response.content))
+            except ValidationError:
+                raise GitHubResponseError(f'Invalid GitHub {schema.__name__} list response') from None
+            if 'next' not in response.links:
+                return items
+            page += 1
+
+    async def get_repository(
+        self, owner: str, repo: str, *, access_token: SecretStr | None = None,
+    ) -> GitHubRepositoryResponse:
+        response = await self._request(
+            'GET', self._repository_url(owner, repo),
+            headers=self._build_headers(access_token, api_request=True),
+        )
+        try:
+            return GitHubRepositoryResponse.model_validate_json(response.content)
+        except ValidationError:
+            raise GitHubResponseError('Invalid GitHub repository response') from None
+
+    async def get_pull_requests(
+        self, owner: str, repo: str, *, access_token: SecretStr | None = None,
+    ) -> list[GitHubPullRequestResponse]:
+        return await self._get_paginated(
+            f'{self._repository_url(owner, repo)}/pulls', GitHubPullRequestResponse,
+            access_token=access_token, params={'state': 'all'},
+        )
+
+    async def get_pull_request_reviews(
+        self, owner: str, repo: str, pull_number: int, *,
+        access_token: SecretStr | None = None,
+    ) -> list[GitHubReviewResponse]:
+        return await self._get_paginated(
+            f'{self._repository_url(owner, repo)}/pulls/{pull_number}/reviews',
+            GitHubReviewResponse, access_token=access_token,
+        )
+
+    async def get_issues(
+        self, owner: str, repo: str, *, access_token: SecretStr | None = None,
+    ) -> list[GitHubIssueResponse]:
+        items = await self._get_paginated(
+            f'{self._repository_url(owner, repo)}/issues', GitHubIssueResponse,
+            access_token=access_token, params={'state': 'all'},
+        )
+        return [item for item in items if item.pull_request is None]

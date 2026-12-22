@@ -9,7 +9,7 @@ from ydb_sqlalchemy.alembic import YDBImpl  # noqa: F401
 from config import settings
 from infrastructure.db.base import Base
 from infrastructure.db.connection import create_db_engine
-from infrastructure.db.models import User  # noqa: F401
+from infrastructure.db import models  # noqa: F401
 
 
 config = context.config
