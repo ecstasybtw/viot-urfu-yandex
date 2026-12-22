@@ -25,3 +25,7 @@ class TokenClaims(BaseModel):
 class AccessTokenResponse(BaseModel):
     access_token: str = Field(min_length=1, repr=False)
     token_type: Literal['Bearer'] = 'Bearer'
+
+class CurrentUser(BaseModel):
+    github_id: int
+    login: str
