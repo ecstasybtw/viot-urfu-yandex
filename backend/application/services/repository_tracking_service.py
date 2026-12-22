@@ -1,4 +1,4 @@
-from application.exceptions.github_sync import PrivateRepositoryNotSupportedError
+from application.exceptions.github_sync import PrivateRepositoryNotSupportedError, RepositoryNotFoundError
 from application.exceptions.repository import RepositoryAlreadyTrackedError
 from application.interfaces.integrations.github_client_protocol import GitHubClientProtocol
 from application.interfaces.uow.uow_protocol import UnitOfWorkProtocol
@@ -45,13 +45,34 @@ class RepositoryTrackingService:
 
             tracking = RepositoryTracking(user_id=user_id, repository_id=repository.github_id)
             await uow.repository_tracking_repository.add(tracking)
-            result = RepositoryTrackingResponse(
-                repository_id=repository.github_id,
-                owner=repository.owner_login,
-                repo=repository.name,
-                html_url=repository.html_url,
-                created_at=tracking.created_at,
-                last_synced_at=repository.last_synced_at,
-            )
+            result = self._to_response(repository, tracking)
             await uow.commit()
             return result
+
+    async def list_tracking(self, user_id: int) -> list[RepositoryTrackingResponse]:
+        async with self.uow as uow:
+            trackings = await uow.repository_tracking_repository.list_by_user_id(user_id)
+            repositories = {
+                repository.github_id: repository
+                for repository in await uow.repository_repository.get_by_github_ids(
+                    [tracking.repository_id for tracking in trackings]
+                )
+            }
+            result: list[RepositoryTrackingResponse] = []
+            for tracking in trackings:
+                repository = repositories.get(tracking.repository_id)
+                if repository is None:
+                    raise RepositoryNotFoundError('Tracked repository does not exist')
+                result.append(self._to_response(repository, tracking))
+            return result
+
+    @staticmethod
+    def _to_response(repository: Repository, tracking: RepositoryTracking) -> RepositoryTrackingResponse:
+        return RepositoryTrackingResponse(
+            repository_id=repository.github_id,
+            owner=repository.owner_login,
+            repo=repository.name,
+            html_url=repository.html_url,
+            created_at=tracking.created_at,
+            last_synced_at=repository.last_synced_at,
+        )

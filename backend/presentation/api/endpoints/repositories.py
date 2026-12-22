@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 
 from application.exceptions.github import GitHubClientError, GitHubHTTPError, GitHubTimeoutError
-from application.exceptions.github_sync import PrivateRepositoryNotSupportedError
+from application.exceptions.github_sync import PrivateRepositoryNotSupportedError, RepositoryNotFoundError
 from application.exceptions.repository import RepositoryAlreadyTrackedError
 from application.schemas.auth import CurrentUser
 from application.schemas.repository import RepositoryTrackingCreate, RepositoryTrackingResponse
@@ -11,6 +11,24 @@ from presentation.api.dependencies.repository_dependencies import get_repository
 
 
 router = APIRouter(prefix='/api/repositories', tags=['Repositories'])
+
+
+@router.get(
+    '',
+    response_model=list[RepositoryTrackingResponse],
+    responses={
+        401: {'description': 'Missing, invalid or expired access token'},
+        500: {'description': 'Tracked repository data is missing'},
+    },
+)
+async def list_repository_tracking(
+    current_user: CurrentUser = Depends(get_current_user),
+    service: RepositoryTrackingService = Depends(get_repository_tracking_service),
+) -> list[RepositoryTrackingResponse]:
+    try:
+        return await service.list_tracking(user_id=current_user.github_id)
+    except RepositoryNotFoundError:
+        raise HTTPException(status_code=500, detail='Tracked repository data is missing') from None
 
 
 @router.post(
