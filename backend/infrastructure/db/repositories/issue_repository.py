@@ -8,6 +8,13 @@ class IssueRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
+    async def get_by_repository_and_number(self, repository_id: int, number: int) -> Issue | None:
+        statement = select(Issue).where(
+            Issue.repository_id == repository_id, Issue.number == number,
+        )
+        result = await self.session.scalars(statement)
+        return result.one_or_none()
+
     async def get_by_github_ids(self, github_ids: list[int]) -> list[Issue]:
         ids = list(dict.fromkeys(github_ids))
         items: list[Issue] = []
