@@ -1,8 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 
 from application.exceptions.github import GitHubClientError, GitHubHTTPError, GitHubTimeoutError
 from application.exceptions.github_sync import PrivateRepositoryNotSupportedError, RepositoryNotFoundError
-from application.exceptions.repository import RepositoryAlreadyTrackedError
+from application.exceptions.repository import RepositoryAlreadyTrackedError, RepositoryTrackingNotFoundError
 from application.schemas.auth import CurrentUser
 from application.schemas.repository import RepositoryTrackingCreate, RepositoryTrackingResponse
 from application.services.repository_tracking_service import RepositoryTrackingService
@@ -27,6 +27,30 @@ async def list_repository_tracking(
 ) -> list[RepositoryTrackingResponse]:
     try:
         return await service.list_tracking(user_id=current_user.github_id)
+    except RepositoryNotFoundError:
+        raise HTTPException(status_code=500, detail='Tracked repository data is missing') from None
+
+
+@router.get(
+    '/{repository_id}',
+    response_model=RepositoryTrackingResponse,
+    responses={
+        401: {'description': 'Missing, invalid or expired access token'},
+        404: {'description': 'Repository is not tracked by the current user'},
+        500: {'description': 'Tracked repository data is missing'},
+    },
+)
+async def get_repository_tracking(
+    repository_id: int = Path(gt=0),
+    current_user: CurrentUser = Depends(get_current_user),
+    service: RepositoryTrackingService = Depends(get_repository_tracking_service),
+) -> RepositoryTrackingResponse:
+    try:
+        return await service.get_tracking(
+            user_id=current_user.github_id, repository_id=repository_id,
+        )
+    except RepositoryTrackingNotFoundError:
+        raise HTTPException(status_code=404, detail='Repository tracking not found') from None
     except RepositoryNotFoundError:
         raise HTTPException(status_code=500, detail='Tracked repository data is missing') from None
 

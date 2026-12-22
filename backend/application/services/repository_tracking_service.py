@@ -1,5 +1,5 @@
 from application.exceptions.github_sync import PrivateRepositoryNotSupportedError, RepositoryNotFoundError
-from application.exceptions.repository import RepositoryAlreadyTrackedError
+from application.exceptions.repository import RepositoryAlreadyTrackedError, RepositoryTrackingNotFoundError
 from application.interfaces.integrations.github_client_protocol import GitHubClientProtocol
 from application.interfaces.uow.uow_protocol import UnitOfWorkProtocol
 from application.schemas.repository import RepositoryTrackingCreate, RepositoryTrackingResponse
@@ -65,6 +65,16 @@ class RepositoryTrackingService:
                     raise RepositoryNotFoundError('Tracked repository does not exist')
                 result.append(self._to_response(repository, tracking))
             return result
+
+    async def get_tracking(self, user_id: int, repository_id: int) -> RepositoryTrackingResponse:
+        async with self.uow as uow:
+            tracking = await uow.repository_tracking_repository.get(user_id, repository_id)
+            if tracking is None:
+                raise RepositoryTrackingNotFoundError('Repository tracking does not exist')
+            repository = await uow.repository_repository.get_by_github_id(repository_id)
+            if repository is None:
+                raise RepositoryNotFoundError('Tracked repository does not exist')
+            return self._to_response(repository, tracking)
 
     @staticmethod
     def _to_response(repository: Repository, tracking: RepositoryTracking) -> RepositoryTrackingResponse:
