@@ -2,7 +2,11 @@ from application.exceptions.github_sync import PrivateRepositoryNotSupportedErro
 from application.exceptions.repository import RepositoryAlreadyTrackedError, RepositoryTrackingNotFoundError
 from application.interfaces.integrations.github_client_protocol import GitHubClientProtocol
 from application.interfaces.uow.uow_protocol import UnitOfWorkProtocol
-from application.schemas.repository import RepositoryTrackingCreate, RepositoryTrackingResponse
+from application.schemas.repository import (
+    RepositoryTrackingCreate,
+    RepositoryTrackingResponse,
+    RepositoryTrackingUpdate,
+)
 from infrastructure.db.models import Repository, RepositoryTracking
 
 
@@ -84,13 +88,36 @@ class RepositoryTrackingService:
             await uow.repository_tracking_repository.delete(tracking)
             await uow.commit()
 
+    async def update_tracking(
+        self, user_id: int, repository_id: int, data: RepositoryTrackingUpdate,
+    ) -> RepositoryTrackingResponse:
+        async with self.uow as uow:
+            tracking = await uow.repository_tracking_repository.get(user_id, repository_id)
+            if tracking is None:
+                raise RepositoryTrackingNotFoundError('Repository tracking does not exist')
+            repository = await uow.repository_repository.get_by_github_id(repository_id)
+            if repository is None:
+                raise RepositoryNotFoundError('Tracked repository does not exist')
+            settings = dict(tracking.settings)
+            for field, value in data.model_dump(exclude_unset=True).items():
+                if value is None:
+                    settings.pop(field, None)
+                else:
+                    settings[field] = value
+            tracking.settings = settings
+            result = self._to_response(repository, tracking)
+            await uow.commit()
+            return result
+
     @staticmethod
     def _to_response(repository: Repository, tracking: RepositoryTracking) -> RepositoryTrackingResponse:
-        return RepositoryTrackingResponse(
-            repository_id=repository.github_id,
-            owner=repository.owner_login,
-            repo=repository.name,
-            html_url=repository.html_url,
-            created_at=tracking.created_at,
-            last_synced_at=repository.last_synced_at,
-        )
+        return RepositoryTrackingResponse.model_validate({
+            'repository_id': repository.github_id,
+            'owner': repository.owner_login,
+            'repo': repository.name,
+            'html_url': repository.html_url,
+            'created_at': tracking.created_at,
+            'last_synced_at': repository.last_synced_at,
+            'alias': tracking.settings.get('alias'),
+            'note': tracking.settings.get('note'),
+        })
