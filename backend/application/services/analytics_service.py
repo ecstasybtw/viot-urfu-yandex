@@ -15,7 +15,7 @@ class AnalyticsService:
             snapshot = await uow.analytics_snapshot_repository.get_latest_by_repository_id(repository_id)
             if snapshot is None:
                 raise AnalyticsSnapshotNotFoundError('Analytics snapshot not found')
-            return self._to_response(snapshot)
+            return self.to_response(snapshot)
 
     async def list_history(
         self, user_id: int, repository_id: int, *, limit: int, offset: int,
@@ -25,10 +25,10 @@ class AnalyticsService:
             snapshots = await uow.analytics_snapshot_repository.list_by_repository_id(
                 repository_id, limit=limit, offset=offset,
             )
-            return [self._to_response(snapshot) for snapshot in snapshots]
+            return [self.to_response(snapshot) for snapshot in snapshots]
 
     @staticmethod
-    def _to_response(snapshot: AnalyticsSnapshot) -> AnalyticsSnapshotResponse:
+    def to_response(snapshot: AnalyticsSnapshot) -> AnalyticsSnapshotResponse:
         pr_count = snapshot.open_pr_count + snapshot.merged_pr_count + snapshot.closed_unmerged_pr_count
         issue_count = snapshot.open_issue_count + snapshot.closed_issue_count
         return AnalyticsSnapshotResponse(

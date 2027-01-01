@@ -2,9 +2,9 @@ import asyncio
 from datetime import timedelta
 
 from fastapi import Depends, FastAPI, HTTPException, Response
-from pydantic import BaseModel, Field, Json
 
 from application.exceptions.github_sync import SyncTaskAlreadyRunningError
+from application.schemas.queue_event import QueueBatch
 from application.schemas.sync_task import SyncTaskMessage
 from application.services.github_sync_service import GitHubSyncService
 from config import settings
@@ -12,28 +12,12 @@ from infrastructure.db.connection import lifespan
 from presentation.api.dependencies.github_sync_dependencies import get_github_sync_service
 
 
-class QueueMessage(BaseModel):
-    body: Json[SyncTaskMessage]
-
-
-class QueueDetails(BaseModel):
-    message: QueueMessage
-
-
-class QueueEvent(BaseModel):
-    details: QueueDetails
-
-
-class QueueBatch(BaseModel):
-    messages: list[QueueEvent] = Field(min_length=1)
-
-
 app = FastAPI(lifespan=lifespan)
 
 
 @app.post('/', status_code=204, response_class=Response)
 async def consume(
-    batch: QueueBatch,
+    batch: QueueBatch[SyncTaskMessage],
     service: GitHubSyncService = Depends(get_github_sync_service),
 ) -> Response:
     try:
