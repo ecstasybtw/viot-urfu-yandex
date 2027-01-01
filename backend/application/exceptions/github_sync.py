@@ -20,3 +20,7 @@ class RepositoryNotFoundError(GitHubSyncError):
 
 class PrivateRepositoryNotSupportedError(GitHubSyncError):
     pass
+
+
+class SyncQueueUnavailableError(GitHubSyncError):
+    pass

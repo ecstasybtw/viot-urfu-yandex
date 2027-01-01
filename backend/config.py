@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     github_api_url: str = Field(default='https://api.github.com', min_length=1)
     github_api_version: str = Field(min_length=1)
     github_http_timeout: float = Field(gt=0)
+    github_sync_access_token: SecretStr | None = None
+    sync_queue_url: str | None = Field(default=None, min_length=1)
+    sync_queue_endpoint: str = 'https://message-queue.api.cloud.yandex.net'
+    sync_worker_timeout: int = Field(default=240, gt=0)
     jwt_private_key_path: Path
     jwt_public_key_path: Path
     jwt_algorithm: Literal['RS256']
