@@ -8,6 +8,13 @@ class PullRequestRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
+    async def get_by_repository_and_number(self, repository_id: int, number: int) -> PullRequest | None:
+        statement = select(PullRequest).where(
+            PullRequest.repository_id == repository_id, PullRequest.number == number,
+        )
+        result = await self.session.scalars(statement)
+        return result.one_or_none()
+
     async def get_by_github_ids(self, github_ids: list[int]) -> list[PullRequest]:
         ids = list(dict.fromkeys(github_ids))
         items: list[PullRequest] = []

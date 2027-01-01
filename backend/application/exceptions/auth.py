@@ -20,3 +20,7 @@ class OAuthStateExpiredError(InvalidOAuthStateError):
 
 class OAuthAttemptNotFoundError(InvalidOAuthStateError):
     pass
+
+
+class AuthorizationError(Exception):
+    pass
