@@ -1,0 +1,2 @@
+class AnalyticsSnapshotNotFoundError(Exception):
+    pass
