@@ -1,5 +1,6 @@
+from asyncio import CancelledError
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from pydantic import SecretStr
 from sqlalchemy.exc import SQLAlchemyError
@@ -34,6 +35,7 @@ class GitHubSyncService:
 
     async def sync(
         self, task_id: str, *, access_token: SecretStr | None = None,
+        reclaim_after: timedelta | None = None,
     ) -> AnalyticsSnapshot:
         async with self.uow as uow:
             task = await uow.sync_task_repository.get_by_id(task_id)
@@ -45,13 +47,17 @@ class GitHubSyncService:
                     raise InvalidSyncTaskStateError('Completed task has no analytics snapshot')
                 await uow.commit()
                 return snapshot
-            if task.status == TaskStatus.RUNNING:
+            started_at = datetime.now(timezone.utc)
+            if task.status == TaskStatus.RUNNING and (
+                reclaim_after is None
+                or task.started_at is None
+                or started_at - task.started_at < reclaim_after
+            ):
                 raise SyncTaskAlreadyRunningError('Sync task is already running')
             repository = await uow.repository_repository.get_by_github_id(task.repository_id)
             if repository is None:
                 raise RepositoryNotFoundError('Repository does not exist')
             repository_id, owner, name = repository.github_id, repository.owner_login, repository.name
-            started_at = datetime.now(timezone.utc)
             task.status = TaskStatus.RUNNING
             task.started_at = started_at
             task.finished_at = None
@@ -114,8 +120,11 @@ class GitHubSyncService:
                 task.finished_at = finished_at
                 await uow.commit()
                 return snapshot
-        except (GitHubClientError, GitHubSyncError, SQLAlchemyError) as exc:
-            message = str(exc) if isinstance(exc, (GitHubClientError, GitHubSyncError)) else type(exc).__name__
+        except (GitHubClientError, GitHubSyncError, SQLAlchemyError, CancelledError) as exc:
+            if isinstance(exc, CancelledError):
+                message = 'Sync execution was interrupted'
+            else:
+                message = str(exc) if isinstance(exc, (GitHubClientError, GitHubSyncError)) else type(exc).__name__
             try:
                 await self._mark_failed(task_id, started_at, message)
             except (GitHubSyncError, SQLAlchemyError):
