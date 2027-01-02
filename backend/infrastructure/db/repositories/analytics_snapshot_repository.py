@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,6 +32,20 @@ class AnalyticsSnapshotRepository:
             .limit(limit).offset(offset)
         )
         result = await self.session.scalars(statement)
+        return list(result.all())
+
+    async def list_for_export(
+        self, repository_id: int, *, start: datetime | None, end: datetime, limit: int,
+    ) -> list[AnalyticsSnapshot]:
+        statement = select(AnalyticsSnapshot).where(
+            AnalyticsSnapshot.repository_id == repository_id,
+            AnalyticsSnapshot.created_at <= end,
+        )
+        if start is not None:
+            statement = statement.where(AnalyticsSnapshot.created_at >= start)
+        result = await self.session.scalars(
+            statement.order_by(AnalyticsSnapshot.created_at, AnalyticsSnapshot.sync_task_id).limit(limit),
+        )
         return list(result.all())
 
     async def add(self, snapshot: AnalyticsSnapshot) -> AnalyticsSnapshot:

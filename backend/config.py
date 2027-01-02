@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     sync_queue_url: str | None = Field(default=None, min_length=1)
     sync_queue_endpoint: str = 'https://message-queue.api.cloud.yandex.net'
     sync_worker_timeout: int = Field(default=240, gt=0)
+    report_queue_url: str | None = Field(default=None, min_length=1)
+    report_storage_bucket: str | None = Field(default=None, min_length=1)
+    report_storage_endpoint: str = 'https://storage.yandexcloud.net'
+    report_download_expires_in: int = Field(default=300, ge=1, le=3600)
+    report_worker_timeout: int = Field(default=120, gt=0)
     jwt_private_key_path: Path
     jwt_public_key_path: Path
     jwt_algorithm: Literal['RS256']

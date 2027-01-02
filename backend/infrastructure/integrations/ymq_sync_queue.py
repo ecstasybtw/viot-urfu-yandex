@@ -1,11 +1,12 @@
 import asyncio
+from contextlib import closing
 
 import boto3
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
 from application.exceptions.github_sync import SyncQueueUnavailableError
-from application.schemas.sync_task import SyncTaskMessage
+from pydantic import BaseModel
 
 
 class YmqSyncQueue:
@@ -13,17 +14,17 @@ class YmqSyncQueue:
         self.queue_url = queue_url
         self.endpoint_url = endpoint_url
 
-    async def publish(self, message: SyncTaskMessage) -> None:
+    async def publish(self, message: BaseModel) -> None:
         if not self.queue_url:
-            raise SyncQueueUnavailableError('Sync queue is not configured')
+            raise SyncQueueUnavailableError('Queue is not configured')
         await asyncio.to_thread(self._send, self.queue_url, message.model_dump_json())
 
     def _send(self, queue_url: str, body: str) -> None:
         try:
-            with boto3.session.Session().client(
+            with closing(boto3.session.Session().client(
                 'sqs', endpoint_url=self.endpoint_url, region_name='ru-central1',
                 config=Config(connect_timeout=3, read_timeout=5, retries={'total_max_attempts': 1}),
-            ) as client:
+            )) as client:
                 client.send_message(QueueUrl=queue_url, MessageBody=body)
         except (BotoCoreError, ClientError) as exc:
-            raise SyncQueueUnavailableError('Could not publish sync task') from exc
+            raise SyncQueueUnavailableError('Could not publish queue message') from exc
