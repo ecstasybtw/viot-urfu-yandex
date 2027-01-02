@@ -20,7 +20,7 @@ def _create_token(github_id: int, token_type: TokenType, lifetime: timedelta) ->
     )
     return jwt.encode(
         claims.model_dump(mode='json'),
-        settings.jwt_private_key_path.read_bytes(),
+        settings.jwt_signing_key(),
         algorithm=settings.jwt_algorithm,
     )
 
@@ -50,7 +50,7 @@ def decode_jwt(token: str, *, expected_type: TokenType) -> TokenClaims:
     try:
         payload = jwt.decode(
             token,
-            settings.jwt_public_key_path.read_bytes(),
+            settings.jwt_verification_key(),
             algorithms=[settings.jwt_algorithm],
             options={'require': ['sub', 'type', 'iat', 'exp', 'jti']},
         )
